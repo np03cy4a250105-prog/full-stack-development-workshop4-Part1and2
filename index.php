@@ -1,50 +1,17 @@
-
 <?php
-
+require 'connect.php';
 require_once 'functions.php';
 
-$featuredCourses = [
-    [
-        "title" => "Web Development",
-        "description" => "Learn HTML, CSS and the basics of website development.",
-        "image" => "https://images.unsplash.com/photo-1515879218367-8466d910aaa4?w=500",
-        "alt" => "Computer programming on a laptop",
-        "category" => [
-            "Level" => "Beginner",
-            "Length" => "6 weeks"
-        ]
-    ],
-    [
-        "title" => "Business Studies",
-        "description" => "Understand business management, planning and marketing.",
-        "image" => "https://images.unsplash.com/photo-1454165804606-c3d57bc86b40?w=500",
-        "alt" => "Business study materials",
-        "category" => [
-            "Level" => "Intermediate",
-            "Length" => "8 weeks"
-        ]
-    ],
-    [
-        "title" => "Computer Science",
-        "description" => "Discover programming, computers and digital technology.",
-        "image" => "https://images.unsplash.com/photo-1516321318423-f06f85e504b3?w=500",
-        "alt" => "Computer and digital technology",
-        "category" => [
-            "Level" => "Beginner",
-            "Length" => "5 weeks"
-        ]
-    ]
-];
-
-$beginnerCourses = getCoursesByLevel($featuredCourses, "Beginner");
-
-$courseSummaries = getCourseSummaries($featuredCourses);
-
-$totalWeeks = getTotalWeeks($featuredCourses);
-
-// Task 5: Test require_once a second time
-require_once 'functions.php';
-
+// Fetch data using YOUR exact column names
+$stmt = $pdo->prepare(
+    'SELECT r.ResourceID, r.ResourceTitle AS Title, r.Description, 
+            c.CourseName, r.ThumbnailFile
+     FROM Resources r
+     INNER JOIN Courses c ON r.CourseID = c.CourseID
+     ORDER BY r.ResourceID DESC'
+);
+$stmt->execute();
+$resources = $stmt->fetchAll();
 ?>
 
 <!DOCTYPE html>
@@ -66,6 +33,7 @@ require_once 'functions.php';
         <nav>
             <a href="#home">Home</a>
             <a href="#courses">Courses</a>
+            <a href="add.php">Add Resource</a>
             <a href="#resources">Resources</a>
             <a href="#tutorials">Tutorials</a>
             <a href="#about">About</a>
@@ -110,21 +78,36 @@ require_once 'functions.php';
 
                 <div class="course-grid">
 
-                    <?php foreach ($featuredCourses as $course): ?>
+                    <?php if (!$resources): ?>
+                        <p>No records found.</p>
+                    <?php endif; ?>
+
+                    <?php foreach ($resources as $row): ?>
 
                         <article class="course-card">
 
-                            <img
-                                src="<?= $course["image"] ?>"
-                                alt="<?= $course["alt"] ?>">
+                            <?php if (!empty($row['ThumbnailFile'])): ?>
+                                <img
+                                    src="uploads/<?= rawurlencode($row['ThumbnailFile']) ?>"
+                                    alt="<?= htmlspecialchars($row['Title']) ?>">
+                            <?php else: ?>
+                                <img
+                                    src="https://images.unsplash.com/photo-1516321318423-f06f85e504b3?w=500"
+                                    alt="Course placeholder">
+                            <?php endif; ?>
 
                             <div class="card-content">
 
-                                <h3><?= $course["title"] ?></h3>
+                                <h3><?= htmlspecialchars($row['Title']) ?></h3>
 
-                                <p><?= $course["description"] ?></p>
+                                <p><?= htmlspecialchars($row['Description'] ?? '') ?></p>
+                                
+                                <p><strong><?= htmlspecialchars($row['CourseName']) ?></strong></p>
 
-                                <a href="#resources">Learn More →</a>
+                                <div style="margin-top: 10px;">
+                                    <a href="edit.php?id=<?= (int) $row['ResourceID'] ?>">Edit</a> | 
+                                    <a href="delete.php?id=<?= (int) $row['ResourceID'] ?>">Delete</a>
+                                </div>
 
                             </div>
 
@@ -133,62 +116,6 @@ require_once 'functions.php';
                     <?php endforeach; ?>
 
                 </div>
-            </section>
-
-            <section class="content-section">
-
-                <h2>Beginner Courses</h2>
-
-                <div class="course-grid">
-
-                    <?php foreach ($beginnerCourses as $course): ?>
-
-                        <article class="course-card">
-
-                            <img
-                                src="<?= $course["image"] ?>"
-                                alt="<?= $course["alt"] ?>">
-
-                            <div class="card-content">
-
-                                <h3><?= $course["title"] ?></h3>
-
-                                <p><?= $course["description"] ?></p>
-
-                            </div>
-
-                        </article>
-
-                    <?php endforeach; ?>
-
-                </div>
-
-            </section>
-
-            <section class="content-section">
-
-                <h2>Course at a Glance</h2>
-
-                <ul>
-
-                    <?php foreach ($courseSummaries as $summary): ?>
-
-                        <li><?= $summary ?></li>
-
-                    <?php endforeach; ?>
-
-                </ul>
-
-            </section>
-
-            <section class="content-section">
-
-                <h2>Total Study Time</h2>
-
-                <p>
-                    Total study time: <?= getTotalWeeks($featuredCourses) ?> weeks
-                </p>
-
             </section>
 
             <section class="content-section" id="resources">
