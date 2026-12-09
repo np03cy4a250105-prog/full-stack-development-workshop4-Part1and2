@@ -1,4 +1,3 @@
-
 <?php
 
 function formatDuration($weeks) {
@@ -26,5 +25,3 @@ function getTotalWeeks($courses) {
         0
     );
 }
-
-?>
