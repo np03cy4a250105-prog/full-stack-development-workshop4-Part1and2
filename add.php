@@ -11,10 +11,10 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     $title = trim($_POST['title'] ?? '');
     $courseId = filter_var($_POST['course_id'] ?? '', FILTER_VALIDATE_INT);
 
-    // Check title length (matching your ResourceTitle column)
     if ($title === '' || mb_strlen($title) > 150) {
         $errors[] = 'Title is required and must fit the title column.';
     }
+
 
     if ($courseId === false || $courseId < 1) {
         $errors[] = 'Please choose a valid course.';
@@ -26,30 +26,68 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         }
     }
 
+    $maxSize = 2 * 1024 * 1024; // 2 MB
+    $allowed = [
+        'image/jpeg' => 'jpg',
+        'image/png' => 'png',
+        'image/webp' => 'webp',
+    ];
+
+    $mime = null;
+    $file = $_FILES['file'] ?? null;
+    $uploadedPath = null;
+
+    if ($file !== null && $file['error'] !== UPLOAD_ERR_NO_FILE) {
+        if ($file['error'] !== UPLOAD_ERR_OK) {
+            $errors[] = 'The upload failed. Please try again.';
+        } elseif ($file['size'] > $maxSize) {
+            $errors[] = 'File is too large (maximum 2 MB).';
+        } else {
+            $finfo = new finfo(FILEINFO_MIME_TYPE);
+            $mime = $finfo->file($file['tmp_name']);
+            if (!isset($allowed[$mime])) {
+                $errors[] = 'Only JPG, PNG or WEBP images are allowed.';
+                $mime = null;
+            }
+        }
+    }
+
+    if (!$errors && $mime !== null) {
+        $thumbnailFile = bin2hex(random_bytes(16)) . '.' . $allowed[$mime];
+        $uploadedPath = 'uploads/' . $thumbnailFile; // Removed __DIR__ here
+        if (!move_uploaded_file($file['tmp_name'], $uploadedPath)) {
+            $errors[] = 'The image could not be saved.';
+            $thumbnailFile = null;
+            $uploadedPath = null;
+        }
+    }
+
     if (!$errors) {
-        // Insert into YOUR table (ResourceTitle, Description, CourseID, ResourceType)
-        // Note: For now, we are putting a placeholder for Description and ResourceType 
-        // because we only have a title field in the form. You can add more inputs later!
-        $stmt = $pdo->prepare(
-            'INSERT INTO Resources (ResourceTitle, Description, CourseID, ResourceType, ThumbnailFile)
-             VALUES (:title, :description, :course, :type, :thumbnail)'
-        );
-        $stmt->execute([
-            'title' => $title,
-            'description' => 'Added from the website', // Default description
-            'course' => $courseId,
-            'type' => 'Study Notes', // Default type
-            'thumbnail' => $thumbnailFile,
-        ]);
-        header('Location: index.php');
-        exit;
+        try {
+            $stmt = $pdo->prepare(
+                'INSERT INTO Resources (ResourceTitle, Description, CourseID, ResourceType, ThumbnailFile)
+                 VALUES (:title, :description, :course, :type, :thumbnail)'
+            );
+            $stmt->execute([
+                'title' => $title,
+                'description' => 'Added from the website',
+                'course' => $courseId,
+                'type' => 'Study Notes',
+                'thumbnail' => $thumbnailFile,
+            ]);
+            header('Location: index.php');
+            exit;
+        } catch (PDOException $e) {
+            if ($uploadedPath !== null && is_file($uploadedPath)) {
+                unlink($uploadedPath);
+            }
+            error_log($e->getMessage());
+            $errors[] = 'The record could not be saved. Please try again.';
+        }
     }
 }
 
-// Fetch courses for the dropdown
-$courses = $pdo->query(
-    'SELECT CourseID, CourseName FROM Courses ORDER BY CourseName'
-)->fetchAll();
+$courses = $pdo->query('SELECT CourseID, CourseName FROM Courses ORDER BY CourseName')->fetchAll();
 ?>
 
 <!DOCTYPE html>
@@ -62,9 +100,7 @@ $courses = $pdo->query(
 <body>
     <header>
         <div class="logo">StudyHub</div>
-        <nav>
-            <a href="index.php">Home</a>
-        </nav>
+        <nav><a href="index.php">Home</a></nav>
     </header>
 
     <main style="max-width: 600px; margin: 40px auto; padding: 20px;">
@@ -78,7 +114,7 @@ $courses = $pdo->query(
             </ul>
         <?php endif; ?>
 
-        <form method="post" style="display: flex; flex-direction: column; gap: 15px;">
+        <form method="post" enctype="multipart/form-data" style="display: flex; flex-direction: column; gap: 15px;">
             <div>
                 <label for="title">Resource Title</label><br>
                 <input type="text" id="title" name="title" value="<?= htmlspecialchars($title) ?>" style="width: 100%; padding: 8px;">
@@ -94,6 +130,11 @@ $courses = $pdo->query(
                         </option>
                     <?php endforeach; ?>
                 </select>
+            </div>
+
+            <div>
+                <label for="file">Image (JPG, PNG or WEBP, maximum 2 MB)</label><br>
+                <input type="file" id="file" name="file" accept="image/jpeg,image/png,image/webp">
             </div>
 
             <button type="submit" class="button" style="cursor: pointer;">Add Resource</button>

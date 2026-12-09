@@ -2,16 +2,14 @@
 require 'connect.php';
 require_once 'functions.php';
 
-// Get the ID
 $id = filter_var($_GET['id'] ?? '', FILTER_VALIDATE_INT);
 if ($id === false || $id < 1) {
     header('Location: index.php');
     exit;
 }
 
-// Fetch the record so we can show the title on the confirmation page
 $stmt = $pdo->prepare(
-    'SELECT ResourceID, ResourceTitle FROM Resources WHERE ResourceID = :id'
+    'SELECT ResourceID, ResourceTitle, ThumbnailFile FROM Resources WHERE ResourceID = :id'
 );
 $stmt->execute(['id' => $id]);
 $resource = $stmt->fetch();
@@ -20,11 +18,20 @@ if (!$resource) {
 }
 
 $error = '';
-// Only delete if the form was submitted via POST
+
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     try {
         $del = $pdo->prepare('DELETE FROM Resources WHERE ResourceID = :id');
         $del->execute(['id' => $id]);
+
+        // Delete the image file from the uploads folder
+        if (!empty($resource['ThumbnailFile'])) {
+            $path = 'uploads/' . basename($resource['ThumbnailFile']);
+            if (is_file($path)) {
+                unlink($path);
+            }
+        }
+
         header('Location: index.php');
         exit;
     } catch (PDOException $e) {
